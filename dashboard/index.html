@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Launch Radar: pre-token protocols ranked by implied value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/board"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="8.5"/><circle cx="16" cy="16" r="3"/><path d="M16 16 L16 2 A14 14 0 0 1 28.1 9 Z"/></svg><span>Launch Radar</span></a>
+  <p class="meta" id="meta"></p>
+  <p class="proof" id="proof"></p>
+</header>
+<main id="app" tabindex="-1" aria-live="polite"></main>
+<footer class="foot">Implied value is this radar's model of what a token would be worth if the protocol's record stayed as it is. It is not a price, a forecast that a token will launch, or advice. A protocol here <em>records</em> no token on DefiLlama; it may still have one.</footer>
+<script src="../data.js"></script>
+<script src="model.js"></script>
+<script src="farm.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
