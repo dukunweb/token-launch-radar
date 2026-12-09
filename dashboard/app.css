@@ -74,10 +74,10 @@ td.rank.top { color: var(--go); }
 .tag.above { color: var(--blue); border: 1px solid #2c4a6b; }
 .up { color: var(--go); } .down { color: var(--red); } .flat { color: var(--muted); }
 .vbar { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
-.vbar .track { position: relative; width: 110px; height: 8px; background: #17222c; border-radius: 4px; }
+.vbar .track { position: relative; width: 84px; height: 8px; background: #17222c; border-radius: 4px; }
 .vbar .band { position: absolute; top: 3px; height: 2px; background: #5a4423; }
 .vbar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, var(--go-dim), var(--go)); border-radius: 4px; }
-.vbar b { font: 600 13px var(--mono); min-width: 70px; text-align: right; }
+.vbar b { font: 600 13px var(--mono); min-width: 70px; text-align: right; white-space: nowrap; }
 .farmcell { font: 12px var(--mono); color: var(--muted); white-space: nowrap; }
 .farmcell b { color: var(--amber); font-weight: 600; }
 .sect { font-size: 12px; color: var(--muted); white-space: nowrap; }
@@ -153,3 +153,8 @@ td.rank.top { color: var(--go); }
 .checks span { font: 11.5px var(--mono); border-radius: 5px; padding: 3px 8px; }
 .checks .ok { color: var(--go); background: #10261d; border: 1px solid var(--go-dim); }
 .checks .bad { color: var(--red); border: 1px solid var(--red); }
+.vbar b small { display: block; white-space: nowrap; font: 10px var(--mono); color: var(--dim); font-weight: 400; }
+.sub { margin: 16px 0 8px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.sens { border: 1px solid var(--line); border-radius: 8px; }
+.limits { margin: 0; padding: 12px 16px 14px 32px; font-size: 12px; color: var(--muted); display: grid; gap: 7px; }
+.limits b { color: var(--text); font-weight: 600; }

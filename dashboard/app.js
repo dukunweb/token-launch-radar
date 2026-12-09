@@ -131,7 +131,7 @@
       '<td><div class="pname">' + esc(r.name) + tierTag(r) + '</div><div class="psub"><i class="sd" style="background:' + COLORS[r.sector] + '"></i>' + esc(r.category) + ' · ' + esc(r.chains.slice(0, 3).join(', ')) + (r.chains.length > 3 ? ' +' + (r.chains.length - 3) : '') + '</div></td>' +
       '<td class="n">' + money(r.tvl_usd) + '</td><td class="n">' + pct(r.change_7d) + '</td><td class="n">' + age(v.age_days) + '</td>' +
       '<td class="n" title="sector ' + v.multiple.toFixed(3) + ' × momentum ' + v.momentum.toFixed(2) + ' × runway ' + v.runway.toFixed(2) + '">' + (v.multiple * v.momentum * v.runway).toFixed(3) + '×</td>' +
-      '<td class="n"><div class="vbar"><div class="track"><span class="band" style="left:' + w(v.low) + '%;width:' + (Math.min(100, w(v.high)) - w(v.low)) + '%"></span><span class="fill" style="width:' + w(v.implied) + '%"></span></div><b>' + money(v.implied) + '</b></div></td>' +
+      '<td class="n"><div class="vbar"><div class="track"><span class="band" style="left:' + w(v.low) + '%;width:' + (Math.min(100, w(v.high)) - w(v.low)) + '%"></span><span class="fill" style="width:' + w(v.implied) + '%"></span></div><b>' + money(v.implied) + '<small>' + money(v.low) + '–' + money(v.high) + '</small></b></div></td>' +
       '<td class="n farmcell"><b>+' + (r.plan.apr * 100).toFixed(1) + '%</b> APR<br>' + F.short(r.plan.ticket) + ' → ' + F.usd(r.plan.drop) + '</td>';
   }
   function renderBoard() {
@@ -170,7 +170,7 @@
       (act.length ? '<div class="active-filters">' + act.map(function (a) { return '<span>' + esc(a) + '</span>'; }).join('') + '</div>' : '') +
       '<div class="scroll"><table><thead><tr>' + cols.map(function (c) { return '<th class="' + (c[2] || '') + '"' + (state.sort === c[0] ? ' aria-sort="' + (state.dir === 'asc' ? 'ascending' : 'descending') + '"' : '') + '><button data-sort="' + c[0] + '">' + c[1] + '</button></th>'; }).join('') + '</tr></thead><tbody>' +
       (rows.length ? rows.map(function (r) { return '<tr data-slug="' + esc(r.slug) + '">' + cells(r, kind, maxV) + '</tr>'; }).join('') : '<tr><td colspan="9" class="empty">No protocol matches these filters.</td></tr>') +
-      '</tbody></table></div></section><aside class="side">' + radarCard(kind === 'pre' ? rows : []) + compsCard() + '</aside></div>';
+      '</tbody></table></div></section><aside class="side">' + compsCard() + limitsCard() + radarCard(kind === 'pre' ? rows : []) + '</aside></div>';
     wireBoard(tab);
   }
   function wireBoard(tab) {
@@ -189,6 +189,16 @@
     app.querySelectorAll('tbody tr[data-slug], .radar .dot').forEach(function (el) {
       el.onclick = function () { if (bySlug[el.dataset.slug]) location.hash = '#/p/' + encodeURIComponent(el.dataset.slug); };
     });
+  }
+
+  /* What the model assumes and what it does not claim, stated where the reader decides. */
+  function limitsCard() {
+    var m = M.MODEL;
+    return '<section class="card"><header><h2>Assumptions &amp; limits</h2></header><ul class="limits">' +
+      '<li><b>Fitted from data:</b> the sector multiples, from ' + R.comps.market.n + ' trading comps in this snapshot, shrunk by k = ' + m.shrink_k + '.</li>' +
+      '<li><b>Set by hand, stated:</b> momentum weight ' + m.growth_weight + ' with 7d capped at ' + m.growth_floor + '%/+' + m.growth_cap + '%; runway ' + m.runway_floor + '–' + (m.runway_floor + m.runway_range).toFixed(2) + ' over ' + m.runway_days + ' days. They are not fitted or tested out of sample.</li>' +
+      '<li><b>Farm assumption:</b> ' + F.FARM.community_share * 100 + '% of implied value to users, pro rata to TVL over a ' + F.FARM.season_days + '-day season; gas from a per-chain table.</li>' +
+      '<li><b>Not claimed:</b> whether or when a token launches. Implied value is what a token would be worth if the record stayed as it is.</li></ul></section>';
   }
 
   /* Where all the snapshot's protocols went, and the page's checks against board.json. */
@@ -264,6 +274,20 @@
     var top = Math.max(r.tvl_usd, v.high);
     var peers = cs.comps.slice().sort(function (a, b) { return Math.abs(Math.log(a.tvl_usd / r.tvl_usd)) - Math.abs(Math.log(b.tvl_usd / r.tvl_usd)); }).slice(0, 6);
     var pmax = Math.max.apply(null, peers.map(function (c) { return c.ratio; }).concat([v.multiple * 1.2]));
+    /* What if its record changed: the same impliedValue() on an edited copy of its snapshot entry. */
+    var raw = S.protocols.filter(function (q) { return q.slug === r.slug; })[0], g = r.change_7d || 0;
+    var later = new Date(Date.parse(S.as_of) + 365 * 864e5).toISOString().slice(0, 10);
+    var whatIf = [
+      ['TVL halves', { tvl_usd: Math.round(r.tvl_usd / 2) }], ['TVL doubles', { tvl_usd: r.tvl_usd * 2 }],
+      ['7-day change 20 pts lower', { change_7d: g - 20 }], ['7-day change 20 pts higher', { change_7d: g + 20 }],
+      ['One more year with no token', null],
+    ].map(function (w) {
+      var val = M.impliedValue(Object.assign({}, raw, w[1] || {}), w[1] ? S.as_of : later, R.comps).implied;
+      return [w[0], val, 1 + R.rows.filter(function (o) { return o.slug !== r.slug && o.implied_value_usd > val; }).length];
+    });
+    /* Farm sensitivity: drop share x ticket, net of the plan's fees. */
+    var shares = [0.05, 0.075, 0.1], tickets = [1000, 5000, 25000];
+    function netAt(sh, t) { return r.implied_value_usd * sh * (t / r.tvl_usd) * Math.min(1, p.hold / F.FARM.season_days) - p.cost; }
     app.innerHTML =
       '<a class="back" href="' + link(Object.assign({}, DEFAULT, { tab: r.watchlist ? 'watchlist' : 'early' })) + '">← Board</a>' +
       '<div class="dhead"><div><div class="eyebrow">RANK ' + r.rank + ' OF ' + R.rows.length + ' · ' + esc(r.tier.toUpperCase()) + ' · NO TOKEN ON RECORD</div><h1>' + esc(r.name) + '</h1>' +
@@ -276,11 +300,16 @@
       '<div class="formula">implied = <b>TVL</b> × <b>multiple</b> × <b>momentum</b> × <b>runway</b><br>= ' + money(r.tvl_usd) + ' × ' + v.multiple.toFixed(3) + ' × ' + v.momentum.toFixed(3) + ' × ' + v.runway.toFixed(3) + ' = <b>$' + v.implied.toLocaleString('en-US') + '</b><br>momentum = 1 + 1.5 × clamp(7d, −25%, +40%) · runway = 0.75 + 0.45 × min(days, 900)/900</div></div></section>' +
       '<section class="card"><header><h2>Comparables</h2><small>' + esc(r.sector) + ' tokens nearest in TVL</small></header><div class="pad">' +
       (peers.length ? peers.map(function (c) { return '<div class="peer"><span>' + esc(c.name) + '<span class="psub"> ' + money(c.tvl_usd) + ' TVL</span></span><span class="num">' + c.ratio.toFixed(2) + '×</span><div class="bar"><i style="width:' + (100 * c.ratio / pmax).toFixed(1) + '%"></i><u style="left:' + (100 * v.multiple / pmax).toFixed(1) + '%"></u></div></div>'; }).join('') : '<p class="psub">No trading comps in this sector: the market median applies.</p>') +
-      '<p class="note" style="padding:8px 0 0">Bars: each comp\'s market cap / TVL. Green tick: the ' + v.multiple.toFixed(2) + '× multiple applied here.</p></div></section></div>' +
+      '<p class="note" style="padding:8px 0 0">Bars: each comp\'s market cap / TVL. Green tick: the ' + v.multiple.toFixed(2) + '× multiple applied here.</p></div></section>' +
+      '<section class="card"><header><h2>If its record changed</h2><small>same model, one figure moved</small></header><table class="comps"><thead><tr><th>Scenario</th><th class="n">Implied value</th><th class="n">vs today</th><th class="n">Rank</th></tr></thead><tbody>' +
+      whatIf.map(function (w) { var x = w[1] / v.implied; return '<tr><td>' + w[0] + '</td><td class="n">' + money(w[1]) + '</td><td class="n ' + (x > 1.001 ? 'up' : x < 0.999 ? 'down' : 'flat') + '">×' + x.toFixed(2) + '</td><td class="n">#' + w[2] + ' <span class="psub">(now #' + r.rank + ')</span></td></tr>'; }).join('') +
+      '</tbody></table></section></div>' +
       '<section class="card"><header><h2>Farm plan</h2><small>on ' + esc(p.chain) + ' · gas ~' + F.usd(p.gas) + '/tx</small></header><div class="pad">' +
       '<div class="econ"><div><b>' + F.usd(p.ticket) + '</b><span>ticket</span></div><div><b>' + F.usd(p.cost) + '</b><span>all-in cost</span></div><div><b>' + F.dur(p.minutes) + '</b><span>hands-on, over ' + p.hold + ' d</span></div><div><b style="color:var(--amber)">' + F.usd(p.drop) + '</b><span>expected drop · +' + (p.apr * 100).toFixed(1) + '% APR</span></div></div>' +
       '<div class="calc"><label for="tk">Ticket</label><input id="tk" type="range" min="100" max="25000" step="50" value="' + p.ticket + '"><output id="tko"></output></div>' +
       '<ol class="steps">' + p.steps.map(function (s) { return '<li><div><p>' + esc(s.do) + '.</p><div class="cost">cost <b>' + F.usd(s.usd) + '</b>' + (s.note ? ' (' + esc(s.note) + ')' : '') + ' · time <b>' + (s.wait ? s.wait + ' days, hands off' : F.dur(s.min)) + '</b></div></div></li>'; }).join('') + '</ol>' +
+      '<h3 class="sub">Net after fees, by drop share and ticket (' + p.hold + '-day hold)</h3><table class="comps sens"><thead><tr><th>Drop to users</th>' + tickets.map(function (t) { return '<th class="n">' + F.usd(t) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      shares.map(function (sh) { return '<tr><td>' + (sh * 100) + '%</td>' + tickets.map(function (t) { var n = netAt(sh, t); return '<td class="n ' + (n > 0 ? 'up' : 'down') + '">' + F.usd(n) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>' +
       '<p class="note" style="padding:10px 0 0">Expected drop = implied value × ' + F.FARM.community_share * 100 + '% to users × your share of TVL × the hold\'s part of a ' + F.FARM.season_days + '-day season. A model, not a promise: no token may ever launch.</p></div></section></div>';
     var tk = document.getElementById('tk'), out = document.getElementById('tko');
     function calc() {
