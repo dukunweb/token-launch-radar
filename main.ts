@@ -95,7 +95,11 @@ mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'board.json'), `${JSON.stringify({ model: radar.model.version, as_of: snap.as_of, rows })}\n`);
 
 // The page gets the raw snapshot and recomputes; the check lets it prove it matches board.json.
-const check = { rows: rows.length, sum: rows.reduce((s: number, r: any) => s + r.implied_value_usd, 0), top: rows[0].slug };
+// FNV-1a over "slug:value" lines, the same digest the page takes of its own board.
+let h = 0x811c9dc5;
+const lines = rows.map((r: any) => `${r.slug}:${r.implied_value_usd}`).join('\n');
+for (let i = 0; i < lines.length; i++) { h ^= lines.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+const check = { rows: rows.length, sum: rows.reduce((s: number, r: any) => s + r.implied_value_usd, 0), top: rows[0].slug, hash: h.toString(16).padStart(8, '0') };
 const slim = { as_of: snap.as_of, source: snap.source, floor_usd: snap.floor_usd, watchlist: snap.watchlist, protocols: snap.protocols };
 writeFileSync(join(out, 'data.js'), `window.SNAPSHOT=${JSON.stringify(slim)};\nwindow.BOARD_CHECK=${JSON.stringify(check)};\n`);
 

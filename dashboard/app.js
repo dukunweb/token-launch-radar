@@ -28,7 +28,42 @@
 
   /* ---------- proof that the page is board.json ---------- */
   var sum = R.rows.reduce(function (s, r) { return s + r.implied_value_usd; }, 0);
-  var C = window.BOARD_CHECK, ok = C && C.rows === R.rows.length && C.sum === sum && C.top === R.rows[0].slug;
+  /* FNV-1a over "slug:value" lines: main.ts writes the same digest of board.json into data.js. */
+  function digest(rows) {
+    var h = 0x811c9dc5, s = rows.map(function (r) { return r.slug + ':' + r.implied_value_usd; }).join('\n');
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return ('0000000' + h.toString(16)).slice(-8);
+  }
+  var hash = digest(R.rows);
+  var C = window.BOARD_CHECK, ok = C && C.rows === R.rows.length && C.sum === sum && C.top === R.rows[0].slug && C.hash === hash;
+
+  /* The ledger: every snapshot protocol in exactly one group, with the reason it is or is not ranked. */
+  var LEDGER = [
+    ['Ranked: on the watchlist', '#3ddc97', function (x) { return x.rank && x.watchlist; }],
+    ['Ranked: above the floor, off the list', '#6cb6ff', function (x) { return x.rank && x.tier === 'above floor'; }],
+    ['Ranked: early, below the floor', '#b49cff', function (x) { return x.rank && x.tier === 'early'; }],
+    ['Token trades: priced comp', '#ffd166', function (x) { return x.mcap_usd && x.comp === null; }],
+    ['Token trades: not a comp', '#c9a24a', function (x) { return x.mcap_usd && x.comp !== null; }],
+    ['Token on record, no market cap', '#5b6b78', function (x) { return /^Token recorded/.test(x.reason); }],
+    ['Out: bridge', '#ff8fa3', function (x) { return /^(Canonical )?Bridge:/.test(x.reason); }],
+    ['Out: liquid staking or restaked', '#ff9f45', function (x) { return /^(Liquid|Restaked)/.test(x.reason); }],
+    ['Out: exchange', '#ff6b6b', function (x) { return /^CEX:|exchange/.test(x.reason); }],
+    ['Out: versioned or wrapped', '#8a97a3', function (x) { return /^(Versioned|Wrapped)/.test(x.reason); }],
+  ];
+  var everyone = R.rows.concat(R.live, R.aside);
+  LEDGER.forEach(function (g) { g.n = everyone.filter(g[2]).length; });
+  var ledgerTotal = LEDGER.reduce(function (s, g) { return s + g.n; }, 0);
+  var watchSet = {};
+  R.rows.forEach(function (r) { if (r.watchlist) watchSet[r.slug] = 1; });
+  var CHECKS = [
+    [ok, 'page = board.json: ' + R.rows.length + '/' + (C ? C.rows : 0) + ' rows recomputed'],
+    [C && C.sum === sum, 'totals equal ' + money(sum)],
+    [C && C.hash === hash, 'checksum ' + hash + ' = board.json'],
+    [R.rows.every(function (r, i) { return r.rank === i + 1 && (!i || r.implied_value_usd <= R.rows[i - 1].implied_value_usd); }), 'ranks 1-' + R.rows.length + ' in order, values never rise'],
+    [S.watchlist.every(function (w) { return watchSet[w]; }), 'watchlist ' + Object.keys(watchSet).length + '/' + S.watchlist.length],
+    [ledgerTotal === S.protocols.length, 'ledger ' + ledgerTotal + '/' + S.protocols.length + ' protocols'],
+    [R.rows.every(function (r) { return r.plan.steps.length >= 3; }), 'every row has costed, timed steps'],
+  ];
   var proof = document.getElementById('proof');
   proof.textContent = ok ? '✓ page recomputed ' + R.rows.length + ' rows = board.json' : '✗ page and board.json differ';
   if (!ok) proof.className = 'proof bad';
@@ -122,7 +157,7 @@
       '<div class="kpi"><b>' + money(total) + '</b><span>combined implied value</span></div>' +
       '<div class="kpi"><b>' + R.comps.market.median.toFixed(2) + '×</b><span>median mcap / TVL of ' + R.comps.market.n + ' trading comps</span></div>' +
       '<div class="kpi"><b>' + R.aside.length + '</b><span>set aside: token or derivative</span></div>' +
-      '</section><div class="layout"><section class="card">' +
+      '</section>' + ledgerCard() + '<div class="layout"><section class="card">' +
       '<div class="tabs" role="tablist">' + TABS.map(function (t) { return '<button class="tab" role="tab" data-tab="' + t.id + '" aria-selected="' + (t.id === tab.id) + '">' + t.label + '<em>' + t.rows().length + '</em></button>'; }).join('') + '</div>' +
       '<div class="filters"><input type="search" id="q" placeholder="Search name, category, chain" value="' + esc(state.q) + '">' +
       '<select id="sector"><option value="">All sectors</option>' + SECTOR_NAMES.map(function (s) { return '<option' + (s === state.sector ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
@@ -130,6 +165,7 @@
       '<select id="min"><option value="">Any TVL</option>' + [10e6, 25e6, 50e6, 100e6, 250e6].map(function (m) { return '<option value="' + m + '"' + (+state.min === m ? ' selected' : '') + '>TVL ≥ ' + money(m) + '</option>'; }).join('') + '</select>' +
       '<button class="chip" id="rising" aria-pressed="' + !!state.rising + '">↗ TVL rising 7d</button>' +
       (act.length ? '<button class="clear" id="clear">Clear filters</button>' : '') +
+      '<button class="chip" id="csv">CSV</button><button class="chip" id="json">JSON</button>' +
       '<span class="count">' + rows.length + ' of ' + tab.rows().length + (kind === 'pre' ? ' · ' + money(shownV) : '') + '</span></div>' +
       (act.length ? '<div class="active-filters">' + act.map(function (a) { return '<span>' + esc(a) + '</span>'; }).join('') + '</div>' : '') +
       '<div class="scroll"><table><thead><tr>' + cols.map(function (c) { return '<th class="' + (c[2] || '') + '"' + (state.sort === c[0] ? ' aria-sort="' + (state.dir === 'asc' ? 'ascending' : 'descending') + '"' : '') + '><button data-sort="' + c[0] + '">' + c[1] + '</button></th>'; }).join('') + '</tr></thead><tbody>' +
@@ -146,11 +182,35 @@
     q.oninput = function () { go({ q: q.value }); var n = document.getElementById('q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
     ['sector', 'chain', 'min'].forEach(function (id) { var el = document.getElementById(id); el.onchange = function () { var p = {}; p[id] = el.value; go(p); }; });
     document.getElementById('rising').onclick = function () { go({ rising: state.rising ? '' : '1' }); };
+    document.getElementById('csv').onclick = function () { exportRows(filtered(tab), 'csv'); };
+    document.getElementById('json').onclick = function () { exportRows(filtered(tab), 'json'); };
     var cl = document.getElementById('clear');
     if (cl) cl.onclick = function () { go({ q: '', sector: '', chain: '', rising: '', min: '' }); };
     app.querySelectorAll('tbody tr[data-slug], .radar .dot').forEach(function (el) {
       el.onclick = function () { if (bySlug[el.dataset.slug]) location.hash = '#/p/' + encodeURIComponent(el.dataset.slug); };
     });
+  }
+
+  /* Where all the snapshot's protocols went, and the page's checks against board.json. */
+  function ledgerCard() {
+    var n = S.protocols.length;
+    return '<section class="card ledger"><header><h2>Protocol ledger</h2><small>' + n + ' protocols = ' + R.rows.length + ' ranked + ' + R.live.length + ' trading + ' + R.aside.length + ' set aside</small></header><div class="pad">' +
+      '<div class="lbar">' + LEDGER.map(function (g) { return '<i style="flex:' + g.n + ';background:' + g[1] + '" title="' + esc(g[0]) + ': ' + g.n + '"></i>'; }).join('') + '</div>' +
+      '<ul class="lkey">' + LEDGER.map(function (g) { return '<li><i style="background:' + g[1] + '"></i>' + esc(g[0]) + '<b>' + g.n + '</b></li>'; }).join('') + '</ul>' +
+      '<div class="checks">' + CHECKS.map(function (c) { return '<span class="' + (c[0] ? 'ok' : 'bad') + '">' + (c[0] ? '✓ ' : '✗ ') + esc(c[1]) + '</span>'; }).join('') + '</div></div></section>';
+  }
+
+  /* Download the rows the filters show, as CSV or JSON. No network: a Blob and a link. */
+  function exportRows(rows, kind) {
+    var keys = ['rank', 'slug', 'name', 'category', 'sector', 'tvl_usd', 'change_7d', 'listed_at', 'implied_value_usd', 'mcap_usd', 'reason'];
+    var flat = rows.map(function (r) { var o = {}; keys.forEach(function (k) { if (r[k] !== undefined) o[k] = r[k]; }); if (r.plan) { o.verdict_ticket = r.plan.ticket; o.expected_drop = +r.plan.drop.toFixed(2); o.cost = +r.plan.cost.toFixed(2); } return o; });
+    var text = kind === 'json' ? JSON.stringify(flat, null, 1) : [keys.concat(['verdict_ticket', 'expected_drop', 'cost']).join(',')].concat(flat.map(function (o) {
+      return keys.concat(['verdict_ticket', 'expected_drop', 'cost']).map(function (k) { var v = o[k] === undefined || o[k] === null ? '' : String(o[k]); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',');
+    })).join('\n');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: kind === 'json' ? 'application/json' : 'text/csv' }));
+    a.download = 'launch-radar-' + S.as_of + '.' + kind;
+    a.click();
   }
 
   /* The polar radar: one wedge per sector, the most valuable protocols nearest the centre. */

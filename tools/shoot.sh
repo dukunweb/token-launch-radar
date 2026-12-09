@@ -7,10 +7,11 @@ CHROME=${2:-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"}
 PAGE="file://$(cd "$OUT" && pwd)/dashboard/index.html"
 mkdir -p screenshots
 shot() {
+  set -- "$1" "$2" "${3:-1440}"
   "$CHROME" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=1 \
-    --window-size=1440,900 --virtual-time-budget=1500 --screenshot="screenshots/$1.png" "$PAGE$2" 2>/dev/null
+    --window-size=1440,${3:-1440} --virtual-time-budget=1500 --screenshot="screenshots/$1.png" "$PAGE$2" 2>/dev/null
 }
 shot 1-board '#/board'
-shot 2-detail '#/p/gauntlet'
+shot 2-detail '#/p/gauntlet' 960
 shot 3-filtered '#/board?tab=early&rising=1&min=10000000&sort=drop&dir=desc'
 ls -l screenshots
