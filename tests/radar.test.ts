@@ -76,3 +76,14 @@ test('main.ts writes the same bytes twice', () => {
   };
   assert.deepEqual(run(), run());
 });
+
+test('each model layer cuts the held-out miss, in folds and walk-forward', () => {
+  const { RadarModel } = load();
+  const t = RadarModel.heldOut(snap);
+  const by: any = Object.fromEntries(t.rows.map((r: any) => [r.id, r]));
+  for (const k of ['cv', 'wf']) {
+    assert.ok(by.size[k].miss < by.sector[k].miss && by.sector[k].miss <= by.market[k].miss, k);
+    assert.ok(by.model[k].miss <= by.size[k].miss + 1e-9, k + ': momentum must not hurt');
+  }
+  assert.ok(by.model.cv.band > 0.3 && by.model.cv.band < 0.7);
+});

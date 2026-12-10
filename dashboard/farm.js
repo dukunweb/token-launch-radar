@@ -1,7 +1,5 @@
-/* Launch Radar farm plans. Like model.js this runs in the page and in main.ts, so the plan a reader
- * sees is the plan board.json carries. Every step is priced (USD) and timed (minutes), from the
- * protocol's own chain, sector, TVL and implied value; nothing is written per protocol name.
- */
+/* Launch Radar farm plans, run in the page and in main.ts alike. Every step is priced (USD) and timed
+ * (minutes) from the protocol's own chain, sector, TVL and implied value; no name is special-cased. */
 (function (root) {
   'use strict';
 

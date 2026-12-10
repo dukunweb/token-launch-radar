@@ -92,7 +92,7 @@ rows.forEach((r: any, i: number) => {
 if (new Set(rows.map((r: any) => r.implied_value_usd)).size < 2) fail('every implied value is the same');
 
 mkdirSync(out, { recursive: true });
-writeFileSync(join(out, 'board.json'), `${JSON.stringify({ model: radar.model.version, as_of: snap.as_of, rows })}\n`);
+writeFileSync(join(out, 'board.json'), `${JSON.stringify({ model: radar.model.version, as_of: snap.as_of, size_curve: radar.comps.size, held_out_test: radar.test, rows })}\n`);
 
 // The page gets the raw snapshot and recomputes; the check lets it prove it matches board.json.
 // FNV-1a over "slug:value" lines, the same digest the page takes of its own board.
