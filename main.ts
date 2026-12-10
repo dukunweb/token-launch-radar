@@ -60,6 +60,8 @@ const rows = radar.rows.map((r: any) => {
     implied_value_usd: r.implied_value_usd,
     implied_low_usd: r.value.low,
     implied_high_usd: r.value.high,
+    rank_range: [r.rank_lo, r.rank_hi],
+    peer_odds: +r.odds.toFixed(4),
     token_status: 'pre-token',
     tier: r.tier,
     watchlist: r.watchlist,
@@ -71,7 +73,7 @@ const rows = radar.rows.map((r: any) => {
     listed_at: r.listed_at,
     days_without_token: r.value.age_days,
     model: { sector_multiple: r.value.multiple, momentum: r.value.momentum, runway: r.value.runway },
-    farm: { chain: plan.chain, ticket_usd: plan.ticket, hold_days: plan.hold, cost_usd: +plan.cost.toFixed(2), work_minutes: plan.minutes, expected_drop_usd: +plan.drop.toFixed(2) },
+    farm: { verdict: plan.verdict, chain: plan.chain, ticket_usd: plan.ticket, hold_days: plan.hold, cost_usd: +plan.cost.toFixed(2), work_minutes: plan.minutes, expected_drop_usd: +plan.drop.toFixed(2) },
     farm_steps: plan.steps.map((s: any) => stepText(s).trim()),
   };
 });
@@ -92,7 +94,7 @@ rows.forEach((r: any, i: number) => {
 if (new Set(rows.map((r: any) => r.implied_value_usd)).size < 2) fail('every implied value is the same');
 
 mkdirSync(out, { recursive: true });
-writeFileSync(join(out, 'board.json'), `${JSON.stringify({ model: radar.model.version, as_of: snap.as_of, size_curve: radar.comps.size, held_out_test: radar.test, rows })}\n`);
+writeFileSync(join(out, 'board.json'), `${JSON.stringify({ model: radar.model.version, as_of: snap.as_of, size_curve: radar.comps.size, held_out_test: radar.test, peer_odds_test: radar.odds.test, rows })}\n`);
 
 // The page gets the raw snapshot and recomputes; the check lets it prove it matches board.json.
 // FNV-1a over "slug:value" lines, the same digest the page takes of its own board.

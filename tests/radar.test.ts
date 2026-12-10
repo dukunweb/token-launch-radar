@@ -87,3 +87,14 @@ test('each model layer cuts the held-out miss, in folds and walk-forward', () =>
   }
   assert.ok(by.model.cv.band > 0.3 && by.model.cv.band < 0.7);
 });
+
+test('peer odds beat TVL alone held out, and every rank sits in its bootstrap range', () => {
+  const { RadarModel } = load();
+  const r = RadarModel.buildRadar(snap);
+  const [tvl, , used] = r.odds.test;
+  assert.ok(used.cv > tvl.cv + 0.1 && used.cv > 0.7, `AUC ${used.cv}`);
+  for (const x of r.rows) {
+    assert.ok(x.odds > 0 && x.odds < 1);
+    assert.ok(x.rank_lo <= x.rank_hi && x.rank_lo >= 1 && x.rank_hi <= r.rows.length, x.slug);
+  }
+});
